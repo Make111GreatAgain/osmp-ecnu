@@ -172,6 +172,14 @@
         </div>
 
         <a-form :model="uploadForm" layout="vertical">
+          <a-form-item label="数据类型">
+            <a-select v-model:value="uploadForm.dataType" placeholder="请选择数据类型">
+              <a-select-option value="creditCardFraud">信用卡欺诈</a-select-option>
+              <a-select-option value="marginDetection">配资检测</a-select-option>
+              <a-select-option value="marketRisk">市场风险</a-select-option>
+            </a-select>
+          </a-form-item>
+
           <a-form-item label="用途">
             <a-input v-model:value="uploadForm.purpose" placeholder="请输入用途（可选）" />
           </a-form-item>
@@ -411,6 +419,7 @@ const uploading = ref<boolean>(false);
 const uploadForm = ref({
   taskID: '',
   taskName: '',
+  dataType: 'marketRisk',
   purpose: '',
   description: '',
   createBy: ''
@@ -420,6 +429,7 @@ const handleUploadTaskStream = async (task) => {
   uploadForm.value = {
     taskID: task.taskID,
     taskName: task.taskName || 'default',
+    dataType: 'marketRisk',
     purpose: '',
     description: '',
     createBy: isHostAccess ? getHostDisplayName() : ''
@@ -442,6 +452,7 @@ const handleUploadConfirm = async () => {
     const res = await uploadTaskApi({
       query: 'UploadTaskQuery',
       taskID: uploadForm.value.taskID,
+      dataType: uploadForm.value.dataType,
       purpose: uploadForm.value.purpose,
       description: uploadForm.value.description,
       createBy: uploadForm.value.createBy
@@ -454,6 +465,7 @@ const handleUploadConfirm = async () => {
       uploadForm.value = {
         taskID: '',
         taskName: '',
+        dataType: 'marketRisk',
         purpose: '',
         description: '',
         createBy: ''
@@ -474,6 +486,7 @@ const handleUploadCancel = () => {
   uploadForm.value = {
     taskID: '',
     taskName: '',
+    dataType: 'marketRisk',
     purpose: '',
     description: '',
     createBy: ''
