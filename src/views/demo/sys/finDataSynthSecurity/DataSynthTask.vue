@@ -56,27 +56,66 @@
     <div style="margin-top: 0px; padding: 20px; justify-content: center">
       <a-tabs v-model:activeKey="activeTab" type="card">
         <a-tab-pane key="history" tab="历史合成任务">
-          <!-- 搜索栏 -->
-          <!-- <a-card>
-            <a-form layout="inline">
-              <a-form-item>
-                <a-input v-model:value="filters.taskId" placeholder="输入合成任务ID" allow-clear />
-              </a-form-item>
-              <a-form-item>
-                <a-input v-model:value="filters.txHash" placeholder="输入交易哈希" allow-clear />
-              </a-form-item>
-              <a-form-item>
-                <a-select v-model:value="filters.status" placeholder="选择状态" allow-clear>
-                  <a-select-option value="completed">完成</a-select-option>
-                  <a-select-option value="pending">未完成</a-select-option>
-                </a-select>
-              </a-form-item>
-              <a-form-item>
-                <a-button type="primary" @click="applyFilters">搜索</a-button>
-                <a-button style="margin-left: 8px" @click="resetFilters">重置</a-button>
-              </a-form-item>
+          <a-card style="margin-bottom: 16px">
+            <a-form
+              :model="filters"
+              class="history-task-filters"
+              :label-col="{ style: { width: '112px' } }"
+              :wrapper-col="{ style: { flex: 1, minWidth: 0 } }"
+              @finish="applyFilters"
+            >
+              <a-row :gutter="24">
+                <a-col :xs="24" :sm="12" :lg="8">
+                  <a-form-item label="合成任务ID" name="taskID">
+                    <a-input v-model:value="filters.taskID" placeholder="输入任务ID，支持模糊搜索" allow-clear />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="12" :lg="8">
+                  <a-form-item label="合成任务名称" name="taskName">
+                    <a-input v-model:value="filters.taskName" placeholder="输入任务名称，支持模糊搜索" allow-clear />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="12" :lg="8">
+                  <a-form-item label="交易哈希" name="txHash">
+                    <a-input v-model:value="filters.txHash" placeholder="输入交易哈希，支持模糊搜索" allow-clear />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="12" :lg="8">
+                  <a-form-item label="合成状态" name="status">
+                    <a-select v-model:value="filters.status" placeholder="全部状态" allow-clear>
+                      <a-select-option :value="0">已完成</a-select-option>
+                      <a-select-option :value="1">处理中</a-select-option>
+                      <a-select-option :value="2">失败</a-select-option>
+                    </a-select>
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="12" :lg="8">
+                  <a-form-item label="合成模型" name="model">
+                    <a-select v-model:value="filters.model" placeholder="全部模型" allow-clear>
+                      <a-select-option v-for="model in historyModels" :key="model" :value="model">{{ model }}</a-select-option>
+                    </a-select>
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :sm="12" :lg="8">
+                  <a-form-item label="任务创建日期">
+                    <RangePicker
+                      v-model:value="taskDateRange"
+                      format="YYYY-MM-DD"
+                      value-format="YYYY-MM-DD"
+                      :placeholder="['开始日期', '结束日期']"
+                      style="width: 100%"
+                    />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+              <div class="history-task-filter-actions">
+                <a-space>
+                  <a-button type="primary" html-type="submit">搜索</a-button>
+                  <a-button @click="resetFilters">重置</a-button>
+                </a-space>
+              </div>
             </a-form>
-          </a-card> -->
+          </a-card>
 
           <!-- 任务表格 -->
           <BasicTable @register="histCompTasksTable" :scroll="{ x: 100, y: 400 }">
@@ -201,8 +240,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { BasicTable } from '/@/components/Table';
 import { useSearchTable } from '../../table/components/useSearchTable';
-import { createTaskApi, downLoadCollectApi, getSynthDataApi, uploadTaskApi } from '/@/api/demo/finDataSynthSecurityApi';
-import { message } from 'ant-design-vue';
+import { createTaskApi, downLoadCollectApi, getSynthDataApi, uploadTaskApi, type SynthTaskFilters } from '/@/api/demo/finDataSynthSecurityApi';
+import { message, RangePicker } from 'ant-design-vue';
 import { useRouter } from 'vue-router';
 import { calculateDataSize } from '/@/utils/value/calDataSize';
 import { isWujieEnvironment, getHostDisplayName, navigateWujieHost } from '/@/utils/wujie';
@@ -220,14 +259,32 @@ const evidencePage = (taskId) => {
   });
 };
 
-const { histCompTasksTable, viewProofClick, reload } = useSearchTable();
-
 // 任务搜索条件
-const filters = ref({
-  taskId: '',
-  txHash: '',
-  status: null,
-});
+const filters = ref<SynthTaskFilters>({});
+const taskDateRange = ref<[string, string] | null>(null);
+const historyModels = ['CTGAN', 'BAED', 'FINKAN', 'ABM', 'ABM_V2'];
+const appliedFilters = ref<SynthTaskFilters>({});
+const { histCompTasksTable, reload } = useSearchTable(() => appliedFilters.value);
+
+const applyFilters = () => {
+  appliedFilters.value = {
+    taskID: filters.value.taskID?.trim(),
+    taskName: filters.value.taskName?.trim(),
+    txHash: filters.value.txHash?.trim(),
+    status: filters.value.status,
+    model: filters.value.model,
+    startDate: taskDateRange.value?.[0],
+    endDate: taskDateRange.value?.[1],
+  };
+  reload({ page: 1 });
+};
+
+const resetFilters = () => {
+  filters.value = {};
+  taskDateRange.value = null;
+  appliedFilters.value = {};
+  reload({ page: 1 });
+};
 
 // 选中的 tab
 const activeTab = ref('history');
@@ -493,18 +550,25 @@ const handleUploadCancel = () => {
   };
 };
 
-// 过滤任务
-const applyFilters = async () => {
-  console.log('搜索任务:', filters.value);
-};
-
-// 重置搜索
-const resetFilters = () => {
-  filters.value = { taskId: '', txHash: '', status: null };
-};
 </script>
 
 <style scoped lang="less">
+.history-task-filters {
+  :deep(.ant-form-item) {
+    margin-bottom: 16px;
+  }
+
+  :deep(.ant-select),
+  :deep(.ant-picker) {
+    width: 100%;
+  }
+}
+
+.history-task-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .formSlot {
   width: 100%;
   display: flex;

@@ -9,7 +9,6 @@
  */
 import { defHttp } from '/@/utils/http/axios';
 import { ChartsInfo } from './model/chartsModel';
-import { url } from 'inspector';
 
 
 //这里暂时直接对接go后端，后续可以更改
@@ -267,10 +266,21 @@ export const getQueryNodeSysApi = async (queryData) => {
 };
 
 // 数据合成安全 - 任务查询接口
-export const getQueryAllTasksApi = async () => {
+export interface SynthTaskFilters {
+  taskID?: string;
+  taskName?: string;
+  txHash?: string;
+  status?: 0 | 1 | 2;
+  model?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export const getQueryAllTasksApi = async (filters: SynthTaskFilters = {}) => {
   const res = await defHttp.get<any>({
     url: Api.FINDATASYNTHSECURITY_DATA_QUERY,
     params: {
+      ...filters,
       query: 'SynthTaskQuery'
     }
   })

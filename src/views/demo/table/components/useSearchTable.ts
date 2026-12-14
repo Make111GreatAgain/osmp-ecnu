@@ -10,16 +10,16 @@
 import { useTable } from '/@/components/Table';
 import { getHistCompTasksColumns, histCompTaskFormSchema } from './tableData';
 import { ref } from 'vue';
-import { getHistCompTaskDataApi } from '../../../../api/demo/tableApi';
 import dayjs, { Dayjs } from 'dayjs';
-import { getQueryAllTasksApi, getQueryDataApi } from '/@/api/demo/finDataSynthSecurityApi';
-export const useSearchTable = () => {
+import { getQueryAllTasksApi, type SynthTaskFilters } from '/@/api/demo/finDataSynthSecurityApi';
+export const useSearchTable = (getFilters?: () => SynthTaskFilters) => {
   // 表格勾选key
   const checkedKeys = ref();
 
   // 任务表格配置
   const [histCompTasksTable, { reload, getForm }] = useTable({
-    api: getQueryAllTasksApi,
+    api: () => getQueryAllTasksApi(getFilters?.()),
+    rowKey: 'taskID',
     columns: getHistCompTasksColumns(),
     fetchSetting: {
       pageField: 'pageNum',
