@@ -1,27 +1,41 @@
-export function datasetToModel(datasetName) {
-  switch (datasetName) {
-    case 'default of credit card clients':
-      return 'FINKAN';
-    case 'SHL2 TA0_600519_202401-202402_defreg':
-      return 'ABM';
-    case 'elliptic':
-      return 'BAED';
-    default:
-      return '';
+import { reactive } from 'vue';
+
+// 运行时由 RappaMaster /models 接口动态注册，不保留硬编码模型/数据集映射
+const datasetToModelMap = reactive<Record<string, string>>({});
+const modelToShowMap = reactive<Record<string, string>>({});
+
+export interface TypeConvertModelEntry {
+  name: string;
+  categoryLabel?: string;
+  datasetType?: string;
+  datasets?: Array<{ label: string; value: string }>;
+}
+
+export function registerModelTypeMappings(models: TypeConvertModelEntry[]) {
+  Object.keys(datasetToModelMap).forEach((k) => delete datasetToModelMap[k]);
+  Object.keys(modelToShowMap).forEach((k) => delete modelToShowMap[k]);
+
+  for (const m of models || []) {
+    if (!m?.name) continue;
+    const displayType = m.categoryLabel || m.datasetType || '';
+    if (displayType) {
+      modelToShowMap[m.name] = displayType;
+      modelToShowMap[m.name.toUpperCase()] = displayType;
+    }
+    for (const ds of m.datasets || []) {
+      if (ds?.value && !datasetToModelMap[ds.value]) {
+        datasetToModelMap[ds.value] = m.name;
+      }
+    }
   }
 }
 
-export function modelToShow(modelName) {
-  switch (modelName) {
-    case 'FINKAN':
-      return '关系表格数据';
-    case 'CTGAN':
-      return '关系表格数据';
-    case 'ABM':
-      return '时序数据';
-    case 'BAED':
-      return '图数据';
-    default:
-      return '';
-  }
+export function datasetToModel(datasetName: string) {
+  if (!datasetName) return '';
+  return datasetToModelMap[datasetName] || '';
+}
+
+export function modelToShow(modelName: string) {
+  if (!modelName) return '';
+  return modelToShowMap[modelName] || modelToShowMap[String(modelName).toUpperCase()] || '';
 }

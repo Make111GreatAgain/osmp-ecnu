@@ -7,9 +7,9 @@
           <a-col :span="6">
             <a-form-item label="合成数据类型">
               <a-select v-model:value="newTask.dataType" placeholder="请选择合成数据类型" @change="updateModels">
-                <a-select-option value="time_series">时序数据</a-select-option>
-                <a-select-option value="graph">图数据</a-select-option>
-                <a-select-option value="table">关系表格数据</a-select-option>
+                <a-select-option v-for="category in categories" :key="category.value" :value="category.value">
+                  {{ category.label }}
+                </a-select-option>
               </a-select>
             </a-form-item>
           </a-col>
@@ -25,7 +25,8 @@
           </a-col>
           <a-col :span="6">
             <a-form-item label="选择参数集">
-              <a-select v-model:value="newTask.dataset" placeholder="请选择参数集" :disabled="!newTask.model">
+              <a-select v-model:value="newTask.dataset" placeholder="请选择参数集" :disabled="!newTask.model"
+                @change="onDatasetChange">
                 <a-select-option v-for="dataset in availableDatasets" :key="dataset.value" :value="dataset.value">
                   {{ dataset.label }}
                 </a-select-option>
@@ -34,7 +35,7 @@
           </a-col>
         </a-row>
 
-        <!-- 第二行：合成数量和任务名称 -->
+        <!-- 第二行：合成数量、任务名称和模型参数设置弹窗入口 -->
         <a-row :gutter="16" align="middle">
           <a-col :span="6">
             <a-form-item label="合成数量（单位：条）">
@@ -44,6 +45,18 @@
           <a-col :span="6">
             <a-form-item label="合成任务名称">
               <a-input v-model:value="newTask.taskName" style="width: 100%" />
+            </a-form-item>
+          </a-col>
+          <a-col :span="6">
+            <a-form-item label="模型参数设置">
+              <a-space>
+                <a-button :disabled="!newTask.model" @click="openParamModal">
+                  参数设置
+                </a-button>
+                <a-tag v-if="newTask.model" :color="activeParamCount > 0 ? 'blue' : 'default'">
+                  {{ activeParamCount > 0 ? `已配置 ${activeParamCount} 项` : '使用默认参数' }}
+                </a-tag>
+              </a-space>
             </a-form-item>
           </a-col>
         </a-row>
@@ -192,6 +205,103 @@
         </template>
       </BasicTable>
     </a-modal>
+    <!-- 模型参数设置弹窗（支持表单模式与 JSON 模式双向切换） -->
+    <a-modal
+      v-model:open="paramModalVisible"
+      :title="`模型参数设置${newTask.model ? ' - ' + newTask.model : ''}`"
+      width="680px"
+      centered
+      :maskClosable="false"
+      @ok="handleParamModalConfirm"
+      @cancel="handleParamModalCancel"
+    >
+      <template #footer>
+        <a-button @click="resetDraftParams">恢复默认</a-button>
+        <a-button @click="handleParamModalCancel">取消</a-button>
+        <a-button type="primary" @click="handleParamModalConfirm">确定</a-button>
+      </template>
+
+      <div class="param-modal-body">
+        <div class="param-modal-toolbar">
+          <a-radio-group :value="paramEditMode" button-style="solid" @change="handleParamModeChange">
+            <a-radio-button value="form">表单模式</a-radio-button>
+            <a-radio-button value="json">JSON 模式</a-radio-button>
+          </a-radio-group>
+          <a-button v-if="paramEditMode === 'json'" size="small" @click="formatDraftJson">
+            格式化 JSON
+          </a-button>
+        </div>
+
+        <!-- 表单模式：根据 RappaMaster /models 下发的 paramSpecs 动态渲染 -->
+        <div v-if="paramEditMode === 'form'">
+          <a-form v-if="availableParamSpecs.length > 0" layout="vertical" class="param-modal-form">
+            <a-row :gutter="[24, 4]">
+              <a-col v-for="spec in availableParamSpecs" :key="spec.key" :span="12">
+                <a-form-item :label="spec.label || spec.key" :extra="spec.description">
+                  <a-switch v-if="spec.type === 'boolean'" v-model:checked="draftParams[spec.key]" />
+                  <a-input-number
+                    v-else-if="spec.type === 'number'"
+                    v-model:value="draftParams[spec.key]"
+                    :placeholder="`请输入${spec.label || spec.key}`"
+                    style="width: 100%"
+                  />
+                  <a-select
+                    v-else-if="spec.type === 'select'"
+                    v-model:value="draftParams[spec.key]"
+                    :placeholder="`请选择${spec.label || spec.key}`"
+                    allow-clear
+                  >
+                    <a-select-option v-for="opt in spec.options || []" :key="String(opt.value)" :value="opt.value">
+                      {{ opt.label }}
+                    </a-select-option>
+                  </a-select>
+                  <a-input
+                    v-else
+                    v-model:value="draftParams[spec.key]"
+                    :placeholder="`请输入${spec.label || spec.key}`"
+                    allow-clear
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+          </a-form>
+          <a-empty
+            v-else
+            description="当前模型未配置预设表单参数，可切换至 JSON 模式输入自定义参数"
+            style="margin: 24px 0"
+          />
+          <a-alert
+            v-if="customJsonOnlyKeys.length > 0"
+            type="info"
+            show-icon
+            :message="`当前还包含 ${customJsonOnlyKeys.length} 个自定义 JSON 参数：${customJsonOnlyKeys.join('、')}（可在 JSON 模式下编辑）`"
+            style="margin-top: 8px"
+          />
+        </div>
+
+        <!-- JSON 模式：支持编辑全部参数以及任意扩展键值对 -->
+        <div v-else>
+          <a-textarea
+            v-model:value="draftJsonText"
+            class="param-json-editor"
+            :rows="12"
+            placeholder='请输入合法的 JSON 对象，例如：{"seed": 42}'
+            @change="paramJsonError = ''"
+          />
+          <a-alert
+            v-if="paramJsonError"
+            type="error"
+            show-icon
+            :message="paramJsonError"
+            style="margin-top: 10px"
+          />
+          <div class="param-json-tip">
+            支持任意合法 JSON 键值对，提交任务时将自动合并数据集配置并透传至对应合成模型；切回表单模式会自动同步。
+          </div>
+        </div>
+      </div>
+    </a-modal>
+
     <!-- 上传数据弹窗 -->
     <a-modal v-model:open="uploadModalVisible" title="上传任务数据" :style="{ width: '800px' }"
       :maskStyle="{ backgroundColor: 'rgba(0, 0, 0, 0.1)', boxShadow: 'none' }" centered :closable="true"
@@ -244,6 +354,7 @@ import { createTaskApi, downLoadCollectApi, getSynthDataApi, uploadTaskApi, type
 import { message, RangePicker } from 'ant-design-vue';
 import { useRouter } from 'vue-router';
 import { calculateDataSize } from '/@/utils/value/calDataSize';
+import { useModelCatalog } from '/@/utils/value/modelCatalog';
 import { isWujieEnvironment, getHostDisplayName, navigateWujieHost } from '/@/utils/wujie';
 import ECNU_ICON from '/@/assets/ecnu.png';
 
@@ -259,10 +370,21 @@ const evidencePage = (taskId) => {
   });
 };
 
+// 动态模型与数据集目录（完全由 RappaMaster config.json /models 接口驱动）
+const {
+  categories,
+  historyModelNames: historyModels,
+  getModelsByCategory,
+  getDatasetsByModel,
+  getParamSpecsByModel,
+  buildInitialParamsForModel,
+  resolveTargetModel,
+  loadModelCatalog,
+} = useModelCatalog();
+
 // 任务搜索条件
 const filters = ref<SynthTaskFilters>({});
 const taskDateRange = ref<[string, string] | null>(null);
-const historyModels = ['CTGAN', 'BAED', 'FINKAN', 'ABM', 'ABM_V2'];
 const appliedFilters = ref<SynthTaskFilters>({});
 const { histCompTasksTable, reload } = useSearchTable(() => appliedFilters.value);
 
@@ -301,60 +423,192 @@ const newTask = ref({
   synthesisAmount: 1, // 合成数量（条）
 });
 
-// 可用模型映射
-const modelMapping = {
-  time_series: [{ label: 'ABM', value: 'ABM' }],
-  graph: [{ label: 'BAED', value: 'BAED' }, { label: 'TRADINGNET', value: 'TRADINGNET' }],
-  table: [{ label: 'FINKAN', value: 'FINKAN' }, { label: 'TRADINGACCOUT', value: 'TRADINGACCOUT' }, { label: 'CTGAN', value: 'CTGAN' }],
+// 动态模型参数值（按所选模型的 paramSpecs 与 JSON 配置同步保存）
+const extraParams = ref<Record<string, any>>({});
+
+// 模型参数设置弹窗状态（表单模式 / JSON 模式）
+const paramModalVisible = ref<boolean>(false);
+const paramEditMode = ref<'form' | 'json'>('form');
+const draftParams = ref<Record<string, any>>({});
+const draftJsonText = ref<string>('{}');
+const paramJsonError = ref<string>('');
+
+const cleanParamsObject = (raw: Record<string, any>): Record<string, any> => {
+  const cleaned: Record<string, any> = {};
+  for (const [k, v] of Object.entries(raw || {})) {
+    if (v === undefined) continue;
+    if (typeof v === 'string' && v.trim() === '') continue;
+    cleaned[k] = v;
+  }
+  return cleaned;
 };
 
-// 可用数据集映射
-const datasetMapping = {
-  ABM: [{ label: 'ABM_SHL2', value: 'SHL2 TA0_600519_202401-202402_defreg' }],
-  BAED: [{ label: 'elliptic', value: 'elliptic' }],
-  FINKAN: [{ label: 'credit_card_default', value: 'default of credit card clients' }, { label: 'FINKAN_OutSample', value: 'FINKAN_OutSample' }],
-  TRADINGNET: [{ label: 'TRADINGNET_SampleAccounts', value: 'TRADINGNET_SampleAccounts' }],
-  TRADINGACCOUT: [{ label: 'TRADINGACCOUT_DARASET', value: 'TRADINGACCOUT_DATASET' }],
-  CTGAN: [{ label: 'credit_card_default', value: 'default of credit card clients' }],
-};
+const activeParamCount = computed(() => Object.keys(cleanParamsObject(extraParams.value)).length);
 
-// 计算可用模型
+// 计算可用模型（来自 RappaMaster /models 配置）
 const availableModels = computed(() => {
-  return newTask.value.dataType ? modelMapping[newTask.value.dataType] : [];
+  return getModelsByCategory(newTask.value.dataType);
 });
 
-// 计算可用数据集
+// 计算可用数据集（来自 RappaMaster /models 配置）
 const availableDatasets = computed(() => {
-  return newTask.value.model ? datasetMapping[newTask.value.model] : [];
+  return getDatasetsByModel(newTask.value.model);
 });
+
+// 计算可用扩展参数定义（来自 RappaMaster /models 配置）
+const availableParamSpecs = computed(() => {
+  return getParamSpecsByModel(newTask.value.model);
+});
+
+// 在 JSON 模式中额外添加、未在 paramSpecs 中声明的自定义键
+const customJsonOnlyKeys = computed(() => {
+  const specKeys = new Set(availableParamSpecs.value.map((s) => s.key));
+  return Object.keys(cleanParamsObject(draftParams.value)).filter((k) => !specKeys.has(k));
+});
+
+const serializeParamsToJson = (params: Record<string, any>): string => {
+  return JSON.stringify(cleanParamsObject(params), null, 2);
+};
+
+const parseDraftJsonToParams = (): Record<string, any> | null => {
+  const text = (draftJsonText.value || '').trim();
+  if (!text) {
+    paramJsonError.value = '';
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(text);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      paramJsonError.value = 'JSON 根节点必须是对象（例如 {"key": "value"}）';
+      return null;
+    }
+    paramJsonError.value = '';
+    return parsed as Record<string, any>;
+  } catch (err: any) {
+    paramJsonError.value = `JSON 语法错误：${err?.message || '请检查格式'}`;
+    return null;
+  }
+};
+
+const openParamModal = () => {
+  if (!newTask.value.model) {
+    message.warning('请先选择模型');
+    return;
+  }
+  draftParams.value = { ...extraParams.value };
+  draftJsonText.value = serializeParamsToJson(draftParams.value);
+  paramJsonError.value = '';
+  paramEditMode.value = availableParamSpecs.value.length > 0 ? 'form' : 'json';
+  paramModalVisible.value = true;
+};
+
+const handleParamModeChange = (e: any) => {
+  const targetMode = (e?.target?.value ?? e) as 'form' | 'json';
+  if (targetMode === paramEditMode.value) return;
+  if (targetMode === 'json') {
+    draftJsonText.value = serializeParamsToJson(draftParams.value);
+    paramJsonError.value = '';
+    paramEditMode.value = 'json';
+    return;
+  }
+  // 从 JSON 模式切回表单模式前先校验并同步
+  const parsed = parseDraftJsonToParams();
+  if (parsed === null) {
+    message.error(paramJsonError.value || '请先修正 JSON 语法错误');
+    return;
+  }
+  const nextDraft: Record<string, any> = {};
+  for (const spec of availableParamSpecs.value) {
+    if (spec.type === 'boolean') {
+      nextDraft[spec.key] = false;
+    } else {
+      nextDraft[spec.key] = undefined;
+    }
+  }
+  Object.assign(nextDraft, parsed);
+  draftParams.value = nextDraft;
+  paramEditMode.value = 'form';
+};
+
+const formatDraftJson = () => {
+  const parsed = parseDraftJsonToParams();
+  if (parsed === null) {
+    message.error(paramJsonError.value || 'JSON 语法错误，无法格式化');
+    return;
+  }
+  draftJsonText.value = JSON.stringify(parsed, null, 2);
+};
+
+const resetDraftParams = () => {
+  const initial = buildInitialParamsForModel(newTask.value.model, newTask.value.dataset);
+  draftParams.value = { ...initial };
+  draftJsonText.value = serializeParamsToJson(initial);
+  paramJsonError.value = '';
+};
+
+const handleParamModalConfirm = () => {
+  if (paramEditMode.value === 'json') {
+    const parsed = parseDraftJsonToParams();
+    if (parsed === null) {
+      message.error(paramJsonError.value || '请先修正 JSON 语法错误');
+      return;
+    }
+    const nextCommitted: Record<string, any> = {};
+    for (const spec of availableParamSpecs.value) {
+      if (spec.type === 'boolean') {
+        nextCommitted[spec.key] = false;
+      }
+    }
+    Object.assign(nextCommitted, parsed);
+    extraParams.value = nextCommitted;
+  } else {
+    extraParams.value = { ...draftParams.value };
+  }
+  paramModalVisible.value = false;
+};
+
+const handleParamModalCancel = () => {
+  paramModalVisible.value = false;
+  paramJsonError.value = '';
+};
 
 // 当选择数据类型时，更新可选模型
 const updateModels = () => {
   newTask.value.model = '';
   newTask.value.dataset = '';
+  extraParams.value = {};
 };
 
-// 当选择模型时，更新可选数据集
+// 当选择模型时，更新可选数据集并初始化默认参数
 const updateDatasets = () => {
   newTask.value.dataset = '';
+  extraParams.value = buildInitialParamsForModel(newTask.value.model);
+};
+
+// 当选择数据集时，合并该数据集配置的默认参数
+const onDatasetChange = () => {
+  extraParams.value = buildInitialParamsForModel(newTask.value.model, newTask.value.dataset);
 };
 
 // 提交任务
 const createTask = async () => {
-  console.log('创建任务:', newTask.value);
-  let my_model=newTask.value.model;
-  // 临时替换
-  if (newTask.value.model == 'TRADINGACCOUT') {
-    my_model = 'FINKAN';
-  } else if (newTask.value.model == 'TRADINGNET') {
-    my_model = 'BAED';
+  console.log('创建任务:', newTask.value, extraParams.value);
+  const taskParams: Record<string, any> = {
+    dataset: newTask.value.dataset,
+  };
+  for (const [k, val] of Object.entries(extraParams.value || {})) {
+    if (val === undefined || val === null) continue;
+    if (typeof val === 'string' && val.trim() === '') continue;
+    taskParams[k] = val;
   }
+  if (!taskParams.dataset && newTask.value.dataset) {
+    taskParams.dataset = newTask.value.dataset;
+  }
+  const my_model = resolveTargetModel(newTask.value.model);
   const res = await createTaskApi({
     name: newTask.value.taskName,
     model: my_model,
-    params: {
-      dataset: newTask.value.dataset,
-    },
+    params: taskParams,
     size: newTask.value.synthesisAmount,
     isReliable: true,
   });
@@ -367,6 +621,7 @@ const createTask = async () => {
       dataset: '', // 选择的数据集
       synthesisAmount: 1, // 合成数量（条）
     };
+    extraParams.value = {};
     setTimeout(() => reload(), 5000);
   } else {
     message.error('创建失败');
@@ -376,6 +631,7 @@ const createTask = async () => {
 let reloadTimer: ReturnType<typeof setInterval> | undefined;
 
 onMounted(() => {
+  void loadModelCatalog();
   reloadTimer = setInterval(function () {
     reload();
   }, 10000);
@@ -578,5 +834,40 @@ const handleUploadCancel = () => {
 
 .date-select-btn {
   margin-left: 10px;
+}
+
+.param-modal-body {
+  padding: 20px 24px 8px;
+}
+
+.param-modal-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.param-modal-form {
+  :deep(.ant-form-item) {
+    margin-bottom: 18px;
+  }
+
+  :deep(.ant-form-item-extra) {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+}
+
+.param-json-editor {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.param-json-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.45);
 }
 </style>

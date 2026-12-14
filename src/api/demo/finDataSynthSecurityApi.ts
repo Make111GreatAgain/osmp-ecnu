@@ -42,7 +42,8 @@ enum Api {
   FINDATASYNTHSECURITY_CREATE_TASK = '/create',
   FINDATASYNTHSECURITY_BLOCKCHAIN_INFO = '/blockchain',
   FINDATASYNTHSECURITY_COLLECT = '/collect',
-  FINDATASYNTHSECURITY_UPLOAD_TASK = '/upload'
+  FINDATASYNTHSECURITY_UPLOAD_TASK = '/upload',
+  FINDATASYNTHSECURITY_MODELS = '/models'
 }
 
 export const getFDSynthNodeSynDataApi = async () => {
@@ -263,6 +264,25 @@ export const getQueryNodeSysApi = async (queryData) => {
   })
   console.log('数据合成安全-获取查询数据-接口返回数据', res);
   return res.data.nodes;
+};
+
+// 数据合成安全 - 动态获取 RappaMaster config.json 配置的全部模型与数据集
+export const getModelConfigsApi = async () => {
+  try {
+    const res = await defHttp.get<any>({
+      url: Api.FINDATASYNTHSECURITY_MODELS,
+    });
+    if (res?.data?.models) {
+      return res.data.models;
+    }
+  } catch (e) {
+    // 兼容仅转发 /dataSynth 的反向代理环境
+  }
+  const fallbackRes = await defHttp.get<any>({
+    url: Api.FINDATASYNTHSECURITY_DATA_QUERY,
+    params: { query: 'ModelConfigQuery' },
+  });
+  return fallbackRes?.data?.models ?? [];
 };
 
 // 数据合成安全 - 任务查询接口

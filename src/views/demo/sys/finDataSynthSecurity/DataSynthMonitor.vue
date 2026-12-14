@@ -197,6 +197,9 @@
   import { render } from '/@/utils/common/renderUtils';
   import { getSynthDataApi } from '/@/api/demo/finDataSynthSecurityApi';
   import { calculateDataMapSize } from '/@/utils/value/calDataSize';
+  import { useModelCatalog } from '/@/utils/value/modelCatalog';
+
+  const { loadModelCatalog, resolveDatasetLabel } = useModelCatalog();
 
   const { nodeSynData, nodeSynTask, nodeStorage, nodeStatusData, taskData, datasetData } = useDataOnChain();
   const activeKey1 = ref('1');
@@ -317,6 +320,7 @@
   ];
 
   onMounted(async () => {
+    await loadModelCatalog();
     const res1 = await getSynthDataApi({
       query: 'NodesStatusQuery',
     });
@@ -348,12 +352,11 @@
       { name: '未完成', value: res2.data.taskDistribution.processing },
     ];
 
-    NodeDetail.value.datasetDistribution = [
-      { name: 'elliptic', value: res2.data.datasetDistribution['elliptic'] },
-      { name: 'FINKAN_default', value: res2.data.datasetDistribution['default of credit card clients'] },
-      { name: 'ABM_SHL2', value: res2.data.datasetDistribution['SHL2 TA0_600519_202401-202402_defreg'] },
-      { name: 'CTGAN_default', value: res2.data.datasetDistribution['default of credit card clients'] },
-    ];
+    const rawDatasetDist = res2.data.datasetDistribution || {};
+    NodeDetail.value.datasetDistribution = Object.entries(rawDatasetDist).map(([datasetKey, count]) => ({
+      name: resolveDatasetLabel(datasetKey),
+      value: count,
+    }));
   });
 
   // 根据屏幕尺寸修改组件大小

@@ -234,6 +234,7 @@
   import { getBlockChainInfoApi, getBlockInfoApi } from '../../../../api/demo/finDataSynthSecurityApi';
   import { message } from 'ant-design-vue';
   import { calculateDataMapSize } from '/@/utils/value/calDataSize';
+  import { loadModelCatalog } from '/@/utils/value/modelCatalog';
   const { chartsListData } = useUpChainTPSChart();
 
   const getChartComponent = (type: string | undefined) => {
@@ -363,6 +364,7 @@
   });
 
   onMounted(async () => {
+    await loadModelCatalog();
     const res = await getBlockChainInfoApi({
       query: 'BlockchainLatestInfoQuery',
     });

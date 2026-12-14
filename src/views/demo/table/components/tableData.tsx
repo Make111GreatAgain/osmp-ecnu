@@ -11,6 +11,7 @@ import { FormSchema } from '/@/components/Table';
 import { BasicColumn } from '/@/components/Table/src/types/table';
 import { render } from '/@/utils/common/renderUtils';
 import { calculateDataSize } from '/@/utils/value/calDataSize';
+import { resolveDatasetLabel } from '/@/utils/value/modelCatalog';
 import { modelToShow } from '/@/utils/value/typeConvert';
 
 // 数据合成监控-表格配置项
@@ -194,9 +195,29 @@ export function getHistCompTasksColumns(): BasicColumn[] {
     },
     {
       title: '数据类型',
+      key: 'dataType',
       dataIndex: 'model',
-      width: 80, customRender: ({ value }) => {
+      width: 90,
+      customRender: ({ value }) => {
         return modelToShow(value);
+      },
+    },
+    {
+      title: '模型名称',
+      key: 'modelName',
+      dataIndex: 'model',
+      width: 90,
+      customRender: ({ value }) => {
+        return value || '-';
+      },
+    },
+    {
+      title: '数据集名称',
+      key: 'dataset',
+      dataIndex: 'dataset',
+      width: 120,
+      customRender: ({ value }) => {
+        return value ? resolveDatasetLabel(value) : '-';
       },
     },
     {

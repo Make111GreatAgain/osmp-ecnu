@@ -663,6 +663,7 @@
   import { getQueryDataApi } from '/@/api/demo/finDataSynthSecurityApi';
   import { message } from 'ant-design-vue';
   import { calculateDataSize, calculateDataMapSize } from '/@/utils/value/calDataSize';
+  import { loadModelCatalog } from '/@/utils/value/modelCatalog';
   import { useRoute } from 'vue-router';
   import * as echarts from 'echarts';
   import { router } from '/@/router';
@@ -1395,6 +1396,7 @@
   };
 
   onMounted(() => {
+    void loadModelCatalog();
     window.addEventListener('resize', updateScreenSize);
     //检查params
     if (!isWujieEnvironment() && route.query.taskId != null) {

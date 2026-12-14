@@ -1,9 +1,26 @@
-const dataRates = {
-  CTGAN: 160,
-  FINKAN: 160,
-  BAED: 113,
-  ABM: 953,
-};
+import { reactive } from 'vue';
+
+const DEFAULT_BYTES_PER_RECORD = 256;
+
+// 运行时由 RappaMaster /models 接口动态注册，不保留任何硬编码模型常量
+const dataRates = reactive<Record<string, number>>({});
+
+export function registerModelDataRates(rates: Record<string, number>) {
+  Object.keys(dataRates).forEach((k) => {
+    delete dataRates[k];
+  });
+  Object.entries(rates || {}).forEach(([modelName, bytes]) => {
+    if (modelName && typeof bytes === 'number' && bytes > 0) {
+      dataRates[modelName] = bytes;
+      dataRates[modelName.toUpperCase()] = bytes;
+    }
+  });
+}
+
+function getRateForModel(model: string): number {
+  if (!model) return DEFAULT_BYTES_PER_RECORD;
+  return dataRates[model] ?? dataRates[String(model).toUpperCase()] ?? DEFAULT_BYTES_PER_RECORD;
+}
 
 const units = [
   { unit: 'TB', divisor: 1024 ** 4 },
@@ -13,56 +30,42 @@ const units = [
   { unit: 'B', divisor: 1 },
 ];
 
-export function calculateDataSize(n, model, type, isStr = true) {
-  const totalBytes = n * dataRates[model];
+function formatBytes(totalBytes: number, type: string, isStr = true) {
+  const safeBytes = Number.isFinite(totalBytes) && totalBytes > 0 ? totalBytes : 0;
   let selectedUnit: any;
 
   if (type == 'AUTO') {
-    // 找到合适的单位
-    selectedUnit = units[4]; // 默认B单位
+    selectedUnit = units[4];
     for (const unit of units) {
-      if (totalBytes >= unit.divisor) {
+      if (safeBytes >= unit.divisor) {
         selectedUnit = unit;
         break;
       }
     }
   } else {
-    selectedUnit = units.find((it) => it.unit == type);
+    selectedUnit = units.find((it) => it.unit == type) || units[4];
   }
 
-  // 计算数值并格式化
-  const value = totalBytes / selectedUnit.divisor;
-  let formatted = value.toFixed(2);
-
+  const value = safeBytes / selectedUnit.divisor;
+  const formatted = value.toFixed(2);
   return isStr ? `${formatted} ${selectedUnit.unit}` : formatted;
 }
 
+export function calculateDataSize(n, model, type, isStr = true) {
+  const count = Number(n) || 0;
+  const totalBytes = count * getRateForModel(model);
+  return formatBytes(totalBytes, type, isStr);
+}
+
 export function calculateDataMapSize(dataGroup, type, isStr = true) {
-  const ABM_size = dataGroup['ABM'] ? dataGroup['ABM'] * dataRates['ABM'] : 0;
-  const FINKA_size = dataGroup['FINKAN'] ? dataGroup['FINKAN'] * dataRates['FINKAN'] : 0;
-  const BAED_size = dataGroup['BAED'] ? dataGroup['BAED'] * dataRates['BAED'] : 0;
-  const CTGAN_size = dataGroup['CTGAN'] ? dataGroup['CTGAN'] * dataRates['CTGAN'] : 0;
-
-  const totalBytes = CTGAN_size + ABM_size + FINKA_size + BAED_size;
-  console.log(totalBytes);
-  let selectedUnit: any;
-
-  if (type == 'AUTO') {
-    // 找到合适的单位
-    selectedUnit = units[4]; // 默认B单位
-    for (const unit of units) {
-      if (totalBytes >= unit.divisor) {
-        selectedUnit = unit;
-        break;
+  let totalBytes = 0;
+  if (dataGroup && typeof dataGroup === 'object') {
+    for (const [modelName, rawCount] of Object.entries(dataGroup)) {
+      const count = Number(rawCount) || 0;
+      if (count > 0) {
+        totalBytes += count * getRateForModel(modelName);
       }
     }
-  } else {
-    selectedUnit = units.find((it) => it.unit == type);
   }
-
-  // 计算数值并格式化
-  const value = totalBytes / selectedUnit.divisor;
-  let formatted = value.toFixed(2);
-
-  return isStr ? `${formatted} ${selectedUnit.unit}` : formatted;
+  return formatBytes(totalBytes, type, isStr);
 }
