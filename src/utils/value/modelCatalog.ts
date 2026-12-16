@@ -119,7 +119,7 @@ export function useModelCatalog() {
   });
 
   const historyModelNames = computed<string[]>(() =>
-    modelList.value.map((m) => m.name).filter(Boolean)
+    createEnabledModels.value.map((m) => m.name).filter(Boolean)
   );
 
   const getModelsByCategory = (category: string): Array<{ label: string; value: string }> => {
